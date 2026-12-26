@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Planner 2027</title>
+<meta name="claude:search" content="A 2027 day planner with Sri Lankan public and mercantile holidays. Add, edit and delete tagged events on a month calendar, see the month at a glance and back up data.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#fdfdfc;--card:#fff;--ink:#2f3437;--mute:#777f83;--line:#eceeed;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px 'Bricolage Grotesque',system-ui,sans-serif}
+main{max-width:420px;margin:auto;padding:12px}
+header{display:flex;align-items:center;gap:8px}
+h1,h2{flex:1;margin:0;font-weight:800}
+h1{font-size:1.9rem}h2{margin:14px 0 4px;font-size:1.4rem}
+button,input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+button.day{padding:2px}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin:12px 0;text-align:center}
+.grid b{font-size:.75rem;color:var(--mute)}
+.day{border:1px solid var(--line);border-radius:10px;min-height:88px;min-width:0;padding:2px;display:flex;flex-direction:column;align-items:stretch;overflow:hidden}
+.day>span{align-self:center;width:26px;line-height:26px;border-radius:50%}
+.day em{font:normal .6rem/1.5 system-ui;border-radius:4px;margin-top:1px;overflow:hidden;white-space:nowrap}
+.poya>span{background:#fff0b3}
+.merc>span{background:#ffc9c4}
+.pub>span{color:#c2463d;font-weight:800}
+.day.leave{background:#e6e6e6}
+.day strong{font:600 .55rem/1.15 system-ui;overflow-wrap:anywhere;margin:1px 0}
+.today{border:2px solid var(--ink)}
+.key{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.key span{border-radius:20px;padding:2px 10px;font-size:.8rem}
+.row{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}
+.ev{border-radius:12px;padding:8px 10px}
+.ev div{flex:1;min-width:0;overflow-wrap:anywhere}
+small{color:var(--mute)}
+.grow{flex:1;min-width:0}
+.primary{background:#000;color:#fff;border-color:#000;font-weight:600}
+</style>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+</head>
+<body>
+<main>
+<section id="monthView">
+<header><h1 id="title"></h1><button id="prev" aria-label="Previous month">‹</button><button id="next" aria-label="Next month">›</button></header>
+<div class="grid" id="cal"></div>
+<div class="key" id="key"></div>
+</section>
+<section id="dayView" hidden>
+<button id="back">‹ Month</button>
+<h2 id="dayTitle"></h2>
+<div id="list"></div>
+<p id="full" hidden>Could not save on this device.</p>
+<div class="row"><input id="name" class="grow" placeholder="Event name"></div>
+<div class="row"><select id="tag" class="grow" aria-label="Tag"></select></div>
+<div class="row"><button id="save" class="primary grow">Add event</button><button id="cancel" hidden>Cancel</button></div>
+</section>
+</main>
+<script>
+const H={'01-15':['Tamil Thai Pongal Day','m'],'01-22':['Duruthu Poya','y'],'02-04':['Independence Day','m'],'02-20':['Navam Poya','y'],'03-06':['Maha Shivaratri','p'],'03-10':['Id-ul-Fitr','p'],'03-22':['Medin Poya','y'],'03-26':['Good Friday','p'],'04-13':['Day before Sinhala and Tamil New Year','m'],'04-14':['Sinhala and Tamil New Year','m'],'04-20':['Bak Poya','y'],'05-01':['May Day','m'],'05-17':['Id-ul-Alha (Hajj)','p'],'05-19':['Vesak Poya','y'],'05-20':['Day after Vesak Poya','m'],'06-18':['Poson Poya','y'],'07-18':['Esala Poya','y'],'08-15':['Milad-un-Nabi','m'],'08-16':['Nikini Poya','y'],'09-15':['Binara Poya','y'],'10-15':['Vap Poya','y'],'10-28':['Deepavali','p'],'11-13':['Il Poya','y'],'12-13':['Unduvap Poya','y'],'12-25':['Christmas Day','m']};
+const SHORT={'01-15':'Pongal','02-04':'Indepen\u00ADdence','03-06':'Shiva\u00ADratri','03-10':'Ramazan','04-13':'Avurudu eve','04-14':'Avurudu','05-17':'Hajj','05-20':'Day after Vesak','08-15':'Milad un-Nabi','12-25':'Christ\u00ADmas'};
+const LEAVE=['02-05','04-12','04-19','05-17','05-18','09-13','09-14'];
+const TAGS={personal:['Personal','#cdeede'],him:['With him','#fbd3e2'],business:['Business','#ffe0b8'],work:['Work','#d6e0ff']};
+const KIND={m:'Public, bank and mercantile holiday',p:'Public and bank holiday',y:'Poya day, public and bank holiday'};
+const $=id=>document.getElementById(id),pad=n=>String(n).padStart(2,'0');
+let ev=[],month=0,sel='2027-01-01',editing=null;
+try{ev=JSON.parse(localStorage.getItem('planner2027'))||[]}catch(e){}
+const now=new Date(),today=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+if(now.getFullYear()===2027){month=now.getMonth();sel=today}
+function store(){try{localStorage.setItem('planner2027',JSON.stringify(ev))}catch(e){$('full').hidden=false}}
+function show(day){$('monthView').hidden=day;$('dayView').hidden=!day;scrollTo(0,0)}
+function grid(el){
+ el.innerHTML=['Mo','Tu','We','Th','Fr','Sa','Su'].map(d=>`<b>${d}</b>`).join('')+'<span></span>'.repeat((new Date(2027,month,1).getDay()+6)%7);
+ for(let d=1;d<=new Date(2027,month+1,0).getDate();d++){
+  const key=`2027-${pad(month+1)}-${pad(d)}`,h=H[key.slice(5)],c=document.createElement('button');
+  c.className='day '+(h?{m:'merc',p:'pub',y:'poya'}[h[1]]:'')+(LEAVE.includes(key.slice(5))?' leave':'')+(key===today?' today':'');
+  c.innerHTML=`<span>${d}</span>`+(h?`<strong>${SHORT[key.slice(5)]||h[0]}</strong>`:'');
+  const items=ev.filter(e=>e.date===key);
+  items.slice(0,2).forEach((e,i)=>{const m=document.createElement('em');m.style.background=TAGS[e.tag][1];
+   m.textContent=i===1&&items.length>2?'+'+(items.length-1):e.title;c.append(m)});
+  c.setAttribute('aria-label',key+(LEAVE.includes(key.slice(5))?', suggested leave':'')+(h?', '+h[0]:'')+(items.length?', '+items.length+' events':''));
+  c.onclick=()=>{sel=key;reset();draw();show(true)};
+  el.append(c);
+ }
+}
+function draw(){
+ const name=new Date(2027,month,1).toLocaleString('en-GB',{month:'long'});
+ $('title').textContent=name+' 2027';
+ grid($('cal'));
+ $('prev').disabled=month===0;$('next').disabled=month===11;
+ $('dayTitle').textContent=new Date(sel+'T00:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
+ const L=$('list'),h=H[sel.slice(5)];L.innerHTML='';
+ if(LEAVE.includes(sel.slice(5)))L.innerHTML='<p><strong>Suggested leave day</strong></p>';
+ if(h)L.innerHTML+=`<p><strong>${h[0]}</strong><br><small>${KIND[h[1]]}</small></p>`;
+ const items=ev.filter(e=>e.date===sel);
+ if(!items.length)L.insertAdjacentHTML('beforeend','<small>No events yet. Add one below.</small>');
+ items.forEach(e=>{
+  const r=document.createElement('div');r.className='row ev';r.style.background=TAGS[e.tag][1];
+  const t=document.createElement('div');t.textContent=e.title;
+  const s=document.createElement('small');s.textContent=` ${TAGS[e.tag][0]}`;t.append(s);
+  const a=document.createElement('button'),x=document.createElement('button');
+  a.textContent='Edit';a.onclick=()=>{editing=e.id;$('name').value=e.title;$('tag').value=e.tag;$('save').textContent='Save changes';$('cancel').hidden=false;$('name').focus()};
+  x.textContent='Delete';x.onclick=()=>{if(x.textContent==='Delete'){x.textContent='Tap to confirm';return}ev=ev.filter(v=>v.id!==e.id);store();reset();draw()};
+  r.append(t,a,x);L.append(r);
+ });
+}
+function reset(){editing=null;$('name').value='';$('save').textContent='Add event';$('cancel').hidden=true}
+for(const k in TAGS){$('tag').add(new Option(TAGS[k][0],k));const c=document.createElement('span');c.textContent=TAGS[k][0];c.style.background=TAGS[k][1];$('key').append(c)}
+$('back').onclick=()=>{reset();show(false)};
+$('save').onclick=()=>{const title=$('name').value.trim();if(!title){$('name').focus();return}
+ const item={id:editing||Date.now(),date:sel,title,tag:$('tag').value};
+ ev=ev.filter(e=>e.id!==item.id).concat(item);store();reset();draw()};
+$('cancel').onclick=reset;
+const go=n=>{month+=n;sel=`2027-${pad(month+1)}-01`;reset();draw()};
+$('prev').onclick=()=>go(-1);$('next').onclick=()=>go(1);
+draw();
+</script>
+</body>
+</html>
